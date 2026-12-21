@@ -101,6 +101,22 @@ jobs:
           Get-ChildItem "$vs\VC\Tools\MSVC"
           Get-ChildItem "$vs\VC\Redist\MSVC"
 
+      - name: Checkout vcpkg
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        run: |
+          $vcpkgRoot = Join-Path $env:GITHUB_WORKSPACE "vcpkg"
+
+          if (!(Test-Path "$vcpkgRoot/.git")) {
+              git clone https://github.com/microsoft/vcpkg.git $vcpkgRoot
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to clone vcpkg."
+              }
+          }
+
+          "VCPKG_ROOT=$vcpkgRoot" | Out-File $env:GITHUB_ENV -Append
+          Write-Host "vcpkg root: $vcpkgRoot"
+
       - name: Patch vcpkg dependency installer
         shell: pwsh
         working-directory: openssh-portable
@@ -151,7 +167,10 @@ jobs:
         shell: pwsh
         working-directory: openssh-portable
         run: |
-          .\.github\tools\Start-OpenSSHBuild.ps1  -Configuration Release -Architecture x64
+          .\.github\tools\Start-OpenSSHBuild.ps1 `
+            -Configuration Release `
+            -Architecture x64 `
+            -CleanBuild
 
       - name: Upload OpenSSH binaries
         if: steps.check.outputs.changed == 'true'
