@@ -118,39 +118,41 @@ jobs:
           Write-Host "vcpkg root: $vcpkgRoot"
 
       - name: Patch vcpkg dependency installer
+        if: steps.check.outputs.changed == 'true'
         shell: pwsh
         working-directory: openssh-portable
         run: |
           $file = ".github/tools/Install-VcpkgDependencies.ps1"
           $content = Get-Content $file -Raw
           $marker = '# Verify expected artifact'
-      
+
           if ($content.Contains('Fix vcpkg directory structure')) {
               Write-Host "Installer already patched."
               exit 0
           }
-      
+
           $patch = @'
+          # Fix vcpkg directory structure
           foreach ($triplet in @("x64-custom", "x86-custom")) {
               $source = Join-Path $installedDir $triplet
               $destination = Join-Path $source $triplet
               $libcrypto = Join-Path $source "bin/libcrypto.dll"
-      
+
               if ((Test-Path $libcrypto) -and !(Test-Path $destination)) {
                   Write-Host "Fixing $triplet directory structure..."
-      
                   New-Item -ItemType Directory -Path $destination -Force | Out-Null
-      
+
                   Get-ChildItem -LiteralPath $source -Force |
+                      Where-Object { $_.Name -ne $triplet } |
                       Move-Item -Destination $destination -Force
               }
           }
           '@
-      
+
           if (!$content.Contains($marker)) {
               throw "Could not find verification marker in installer."
           }
-      
+
           $content = $content.Replace($marker, "$patch`r`n$marker")
           Set-Content -Path $file -Value $content -Encoding utf8 -NoNewline
           Write-Host "Successfully patched installer."
@@ -160,17 +162,26 @@ jobs:
         shell: pwsh
         working-directory: openssh-portable
         run: |
-          .\.github\tools\Install-VcpkgDependencies.ps1 -Bootstrap
+          $result = .\.github\tools\Install-VcpkgDependencies.ps1 -Bootstrap |
+              Select-Object -Last 1
+          if (-not $result.Success) { throw $result.Message }
 
       - name: Build OpenSSH
         if: steps.check.outputs.changed == 'true'
         shell: pwsh
         working-directory: openssh-portable
         run: |
-          .\.github\tools\Start-OpenSSHBuild.ps1 `
+          $result = .\.github\tools\Start-OpenSSHBuild.ps1 `
             -Configuration Release `
             -Architecture x64 `
-            -Clean
+            -Clean | Select-Object -Last 1
+
+          if (-not $result.Success) {
+              Select-String -Path $result.LogFile -Pattern '(error [A-Z]+\d+|: error )' |
+                  Select-Object -First 50 |
+                  ForEach-Object { Write-Host $_.Line }
+              throw $result.Message
+          }
 
       - name: Upload OpenSSH binaries
         if: steps.check.outputs.changed == 'true'
