@@ -38,6 +38,9 @@ choco uninstall win32-openssh
 
 # If you installed OpenSSH via WinGet:
 winget uninstall --id Microsoft.OpenSSH.Preview
+
+# If you installed OpenSSH via Scoop:
+scoop uninstall openssh
 ```
 
 ### Scoop (easiest)
@@ -63,3 +66,8 @@ winget settings --enable LocalManifestFiles   # this command must be ran as admi
 iwr https://0xeaf.github.io/openssh-windows-builds/winget/0xEAF.OpenSSH.yaml -OutFile openssh.yaml
 winget install --manifest openssh.yaml
 ```
+
+### Standalone
+
+You can find standalone builds on the [Releases tab](https://github.com/0xEAF/openssh-windows-builds/releases/latest).
+The ZIP can be downloaded, extracted and ran on any Windows machine. (probably)
