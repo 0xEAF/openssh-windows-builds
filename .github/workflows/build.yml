@@ -1,0 +1,178 @@
+
+name: Build OpenSSH for Windows
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    runs-on: windows-2025-vs2026
+
+    steps:
+      - name: Checkout monitor repository
+        uses: actions/checkout@v4
+
+      - name: Restore previous commit state
+        uses: actions/cache/restore@v4
+        with:
+          path: .upstream-state
+          key: openssh-state-${{ github.run_id }}
+          restore-keys: |
+            openssh-state-
+
+      - name: Check for upstream updates
+        id: check
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .upstream-state | Out-Null
+
+          $url = "https://api.github.com/repos/PowerShell/openssh-portable/commits?sha=latestw_all&per_page=1"
+          $commits = Invoke-RestMethod -Uri $url -Headers @{
+            "Accept" = "application/vnd.github+json"
+          }
+
+          $latest = $commits[0].sha
+          $previous = ""
+
+          if (Test-Path ".upstream-state/sha") {
+            $previous = (Get-Content ".upstream-state/sha" -Raw).Trim()
+          }
+
+          Write-Host "Previous: $previous"
+          Write-Host "Latest:   $latest"
+
+          if ($latest -eq $previous) {
+            Write-Host "No new commits."
+            "changed=false" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "New commit detected!"
+            "changed=true" >> $env:GITHUB_OUTPUT
+          }
+
+          $latest | Set-Content ".upstream-state/sha" -NoNewline
+
+      - name: Checkout upstream repository
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: PowerShell/openssh-portable
+          ref: latestw_all
+          path: openssh-portable
+          fetch-depth: 0
+
+      - name: "Apply PR #899"
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          git fetch origin refs/pull/899/head
+          git merge --no-edit FETCH_HEAD
+
+      - name: Restore OpenSSH configuration files
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          git restore --worktree -- `
+            contrib/win32/openssh/config.h.vs
+      
+          Write-Host "Restored OpenSSH configuration."
+
+      - name: Verify Visual Studio installation
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -property installationPath
+
+          Write-Host "Visual Studio: $vs"
+          
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
+          if (!(Test-Path $vcvars)) {
+            throw "MSVC Build Tools missing!"
+          }
+
+          cmd /c "`"$vcvars`" && cl.exe"
+          Get-ChildItem "$vs\VC\Tools\MSVC"
+          Get-ChildItem "$vs\VC\Redist\MSVC"
+
+      - name: Patch vcpkg dependency installer
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          $file = ".github/tools/Install-VcpkgDependencies.ps1"
+          $content = Get-Content $file -Raw
+          $marker = '# Verify expected artifact'
+      
+          if ($content.Contains('Fix vcpkg directory structure')) {
+              Write-Host "Installer already patched."
+              exit 0
+          }
+      
+          $patch = @'
+          foreach ($triplet in @("x64-custom", "x86-custom")) {
+              $source = Join-Path $installedDir $triplet
+              $destination = Join-Path $source $triplet
+              $libcrypto = Join-Path $source "bin/libcrypto.dll"
+      
+              if ((Test-Path $libcrypto) -and !(Test-Path $destination)) {
+                  Write-Host "Fixing $triplet directory structure..."
+      
+                  New-Item -ItemType Directory -Path $destination -Force | Out-Null
+      
+                  Get-ChildItem -LiteralPath $source -Force |
+                      Move-Item -Destination $destination -Force
+              }
+          }
+          '@
+      
+          if (!$content.Contains($marker)) {
+              throw "Could not find verification marker in installer."
+          }
+      
+          $content = $content.Replace($marker, "$patch`r`n$marker")
+          Set-Content -Path $file -Value $content -Encoding utf8 -NoNewline
+          Write-Host "Successfully patched installer."
+
+      - name: Fetch and build dependencies
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          .\.github\tools\Install-VcpkgDependencies.ps1 -Bootstrap
+
+      - name: Build OpenSSH
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          .\.github\tools\Start-OpenSSHBuild.ps1  -Configuration Release -Architecture x64
+
+      - name: Upload OpenSSH binaries
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: openssh-portable/bin/x64/Release/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload build artifacts
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: openssh-portable/
+          retention-days: 7
+      
+      - name: Save processed commit
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .upstream-state
+          key: openssh-state-${{ github.run_id }}
