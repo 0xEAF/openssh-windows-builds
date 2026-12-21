@@ -1,0 +1,152 @@
+name: Publish packages
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish-packages
+
+jobs:
+  publish:
+    runs-on: windows-2025
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: ${{ runner.temp }}/build
+
+      - name: Release and update package repositories
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $BuildDir = "$env:RUNNER_TEMP/build"
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $repo = $env:GITHUB_REPOSITORY
+          $owner, $name = $repo.Split('/')
+          $pages = "https://$($owner.ToLower()).github.io/$name"
+          $id = 'openssh-0xeaf'
+          $wingetId = '0xEAF.OpenSSH'
+          $desc = 'Unofficial OpenSSH for Windows x64 build'
+          $commands = 'ssh', 'scp', 'sftp', 'ssh-add', 'ssh-agent', 'ssh-keygen', 'ssh-keyscan'
+
+          # Version: OpenSSH file version plus run number, so every build is an upgrade
+          $v = (Get-Item "$BuildDir/ssh.exe").VersionInfo
+          $version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$env:GITHUB_RUN_NUMBER"
+
+          # GitHub release
+          $zipName = "OpenSSH-Win64-$version.zip"
+          $zip = Join-Path $env:RUNNER_TEMP $zipName
+          Get-ChildItem $BuildDir -Exclude *.pdb | Compress-Archive -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $url = "https://github.com/$repo/releases/download/v$version/$zipName"
+          gh release create "v$version" $zip --title "OpenSSH $version" --notes "SHA256: $hash" --target $env:GITHUB_SHA
+
+          # Scoop
+          New-Item -ItemType Directory -Force bucket | Out-Null
+          [ordered]@{
+              version      = $version
+              description  = $desc
+              homepage     = "https://github.com/$repo"
+              license      = 'BSD-2-Clause'
+              architecture = @{ '64bit' = @{ url = $url; hash = $hash } }
+              bin          = @($commands | ForEach-Object { "$_.exe" })
+          } | ConvertTo-Json -Depth 5 | Set-Content "bucket/$id.json"
+
+          # Existing site content (keeps older package versions)
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          $auth = "https://x-access-token:$($env:GH_TOKEN)@github.com/$repo.git"
+          if (git ls-remote --heads $auth gh-pages) {
+              git clone --depth 1 --branch gh-pages $auth site
+          } else {
+              git init -b gh-pages site
+              git -C site remote add origin $auth
+          }
+
+          # Chocolatey
+          $pkg = Join-Path $env:RUNNER_TEMP 'choco'
+          New-Item -ItemType Directory -Force "$pkg/tools" | Out-Null
+          @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+            <metadata>
+              <id>$id</id>
+              <version>$version</version>
+              <title>OpenSSH (0xEAF build)</title>
+              <authors>$owner</authors>
+              <projectUrl>https://github.com/$repo</projectUrl>
+              <description>$desc</description>
+            </metadata>
+            <files><file src="tools\**" target="tools" /></files>
+          </package>
+          "@ | Set-Content "$pkg/$id.nuspec"
+          @"
+          `$tools = Split-Path -Parent `$MyInvocation.MyCommand.Definition
+          Install-ChocolateyZipPackage -PackageName '$id' -UnzipLocation `$tools ``
+            -Url64bit '$url' -Checksum64 '$hash' -ChecksumType64 'sha256'
+          "@ | Set-Content "$pkg/tools/chocolateyinstall.ps1"
+          choco pack "$pkg/$id.nuspec" --output-directory $pkg
+
+          dotnet tool install --global sleet
+          $sleet = "$env:USERPROFILE/.dotnet/tools/sleet.exe"
+          $config = Join-Path $env:RUNNER_TEMP 'sleet.json'
+          @{ sources = @(@{
+              name = 'feed'; type = 'local'
+              path = "$PWD/site/choco"; baseURI = "$pages/choco/"
+          }) } | ConvertTo-Json -Depth 4 | Set-Content $config
+          & $sleet push "$pkg/$id.$version.nupkg" --config $config --source feed
+
+          # winget (manifests only)
+          $dir = "site/winget"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $nested = ($commands | ForEach-Object {
+              "  - RelativeFilePath: $_.exe`n    PortableCommandAlias: $_"
+          }) -join "`n"
+          @"
+          PackageIdentifier: $wingetId
+          PackageVersion: $version
+          PackageLocale: en-US
+          Publisher: $owner
+          PackageName: OpenSSH (0xEAF build)
+          License: BSD-2-Clause
+          ShortDescription: $desc
+          InstallerType: zip
+          NestedInstallerType: portable
+          ArchiveBinariesDependOnPath: true
+          NestedInstallerFiles:
+          $nested
+          Installers:
+            - Architecture: x64
+              InstallerUrl: $url
+              InstallerSha256: $($hash.ToUpper())
+          ManifestType: singleton
+          ManifestVersion: 1.10.0
+          "@ | Set-Content "$dir/$wingetId.yaml"
+
+          # Save
+          git -C site add -A
+          git -C site commit -m "Publish $version"
+          git -C site push origin gh-pages
+
+          git add bucket
+          git commit -m "scoop: $id $version"
+          git pull --rebase origin $env:GITHUB_REF_NAME
+          git push origin "HEAD:$env:GITHUB_REF_NAME"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - uses: actions/deploy-pages@v4
