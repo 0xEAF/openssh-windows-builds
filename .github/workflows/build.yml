@@ -175,11 +175,12 @@ jobs:
         shell: pwsh
         working-directory: openssh-portable
         run: |
-          $include = (Resolve-Path "contrib/win32/openssh/vcpkg_installed/x64-custom/x64-custom/include").Path
-          if (!(Test-Path "$include/openssl/opensslv.h")) {
-              throw "opensslv.h not found under $include"
+          $deps = (Resolve-Path "contrib/win32/openssh/vcpkg_installed/x64-custom/x64-custom").Path
+          foreach ($file in "include/openssl/opensslv.h", "lib/libcrypto.lib") {
+              if (!(Test-Path "$deps/$file")) { throw "$file not found under $deps" }
           }
-          $env:CL = "/I`"$include`""
+          $env:CL = "/I`"$deps\include`""
+          $env:LINK = "/LIBPATH:`"$deps\lib`""
 
           $result = .\.github\tools\Start-OpenSSHBuild.ps1 `
             -Configuration Release `
@@ -188,12 +189,16 @@ jobs:
 
           if (-not $result.Success) {
               Select-String -Path $result.LogFile -Pattern '(error [A-Z]+\d+|: error )' |
-                  ForEach-Object { $_.Line -replace '^\S+\s+\d+>', '' } |
+                  ForEach-Object { $_.Line -replace '^\s*(\S+\s+\d+>)?\s*', '' } |
                   Sort-Object -Unique |
                   Select-Object -First 50 |
                   ForEach-Object { Write-Host $_ }
 
               throw $result.Message
+          }
+
+          if (!(Test-Path "bin/x64/Release/libcrypto.dll")) {
+              Copy-Item "$deps\bin\libcrypto.dll" "bin/x64/Release/"
           }
 
       - name: Upload OpenSSH binaries
