@@ -1,0 +1,31 @@
+PackageIdentifier: 0xEAF.OpenSSH
+PackageVersion: 10.6.0.12
+PackageLocale: en-US
+Publisher: 0xEAF
+PackageName: OpenSSH (0xEAF build)
+License: BSD-2-Clause
+ShortDescription: Unofficial OpenSSH for Windows x64 build
+InstallerType: zip
+NestedInstallerType: portable
+ArchiveBinariesDependOnPath: true
+NestedInstallerFiles:
+  - RelativeFilePath: ssh.exe
+    PortableCommandAlias: ssh
+  - RelativeFilePath: scp.exe
+    PortableCommandAlias: scp
+  - RelativeFilePath: sftp.exe
+    PortableCommandAlias: sftp
+  - RelativeFilePath: ssh-add.exe
+    PortableCommandAlias: ssh-add
+  - RelativeFilePath: ssh-agent.exe
+    PortableCommandAlias: ssh-agent
+  - RelativeFilePath: ssh-keygen.exe
+    PortableCommandAlias: ssh-keygen
+  - RelativeFilePath: ssh-keyscan.exe
+    PortableCommandAlias: ssh-keyscan
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/0xEAF/openssh-windows-builds/releases/download/v10.6.0.12/OpenSSH-Win64-10.6.0.12.zip
+    InstallerSha256: ADC081F4502CA09D635E253E576967713885F6AF24D72CF45859F61647F94B42
+ManifestType: singleton
+ManifestVersion: 1.10.0

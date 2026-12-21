@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+  <metadata>
+    <id>openssh-0xeaf</id>
+    <version>10.6.0.12</version>
+    <title>OpenSSH (0xEAF build)</title>
+    <authors>0xEAF</authors>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectUrl>https://github.com/0xEAF/openssh-windows-builds</projectUrl>
+    <description>Unofficial OpenSSH for Windows x64 build</description>
+  </metadata>
+</package>
