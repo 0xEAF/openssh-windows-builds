@@ -117,6 +117,35 @@ jobs:
           "VCPKG_ROOT=$vcpkgRoot" | Out-File $env:GITHUB_ENV -Append
           Write-Host "vcpkg root: $vcpkgRoot"
 
+      - name: Patch vcpkg dependency installer
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          $file = ".github/tools/Install-VcpkgDependencies.ps1"
+          $content = Get-Content $file -Raw
+          $marker = '# Verify expected artifact'
+
+          $patch = @'
+          # Fix vcpkg directory structure
+          $source = Join-Path $installedDir $triplet
+          $destination = Join-Path $source $triplet
+
+          if ((Test-Path "$source\bin\libcrypto.dll") -and !(Test-Path $destination)) {
+              New-Item -ItemType Directory -Path $destination | Out-Null
+              Get-ChildItem -LiteralPath $source -Force |
+                  Where-Object { $_.Name -ne $triplet } |
+                  Move-Item -Destination $destination
+          }
+          '@
+
+          if (!$content.Contains($marker)) {
+              throw "Could not find verification marker in installer."
+          }
+
+          $content = $content.Replace($marker, "$patch`r`n$marker")
+          Set-Content -Path $file -Value $content -Encoding utf8 -NoNewline
+
       - name: Fetch and build dependencies
         if: steps.check.outputs.changed == 'true'
         shell: pwsh
