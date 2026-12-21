@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  monitor:
+  build:
     runs-on: windows-2025-vs2026
 
     steps:
@@ -170,7 +170,7 @@ jobs:
           .\.github\tools\Start-OpenSSHBuild.ps1 `
             -Configuration Release `
             -Architecture x64 `
-            -CleanBuild
+            -Clean
 
       - name: Upload OpenSSH binaries
         if: steps.check.outputs.changed == 'true'
