@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
     runs-on: windows-2025-vs2026
 
     steps:
@@ -201,6 +203,16 @@ jobs:
               Copy-Item "$deps\bin\libcrypto.dll" "bin/x64/Release/"
           }
 
+      - name: Add setup scripts
+        if: steps.check.outputs.changed == 'true'
+        shell: pwsh
+        working-directory: openssh-portable
+        run: |
+          $src = "contrib/win32/openssh"
+          "install-sshd.ps1","uninstall-sshd.ps1","OpenSSHUtils.psm1","FixHostFilePermissions.ps1",
+          "FixUserFilePermissions.ps1","sshd_config_default","openssh-events.man" |
+            ForEach-Object { if (Test-Path "$src/$_") { Copy-Item "$src/$_" bin/x64/Release/ } }
+
       - name: Upload OpenSSH binaries
         if: steps.check.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
@@ -224,3 +236,12 @@ jobs:
         with:
           path: .upstream-state
           key: openssh-state-${{ github.run_id }}
+
+  publish:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/publish.yml
