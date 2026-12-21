@@ -122,9 +122,23 @@ jobs:
         shell: pwsh
         working-directory: openssh-portable
         run: |
-          $result = .\.github\tools\Install-VcpkgDependencies.ps1 -Bootstrap |
-              Select-Object -Last 1
-          if (-not $result.Success) { throw $result.Message }
+          $script = ".\.github\tools\Install-VcpkgDependencies.ps1"
+          & $script -Bootstrap | Tee-Object -Variable output
+          $result = $output | Select-Object -Last 1
+
+          if (-not $result.Success) {
+              Write-Host "--- libcrypto.dll locations ---"
+              Get-ChildItem contrib/win32/openssh, "$env:VCPKG_ROOT/packages" `
+                  -Recurse -Filter libcrypto.dll -ErrorAction SilentlyContinue |
+                  ForEach-Object { Write-Host $_.FullName }
+
+              Write-Host "--- installer path logic ---"
+              Select-String -Path $script `
+                  -Pattern 'installedDir|install-root|libcrypto\.dll' -Context 1,1 |
+                  ForEach-Object { Write-Host $_.ToString() }
+
+              throw $result.Message
+          }
 
       - name: Build OpenSSH
         if: steps.check.outputs.changed == 'true'
