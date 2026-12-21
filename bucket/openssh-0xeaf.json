@@ -1,0 +1,21 @@
+{
+  "version": "10.6.0.12",
+  "description": "Unofficial OpenSSH for Windows x64 build",
+  "homepage": "https://github.com/0xEAF/openssh-windows-builds",
+  "license": "BSD-2-Clause",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/0xEAF/openssh-windows-builds/releases/download/v10.6.0.12/OpenSSH-Win64-10.6.0.12.zip",
+      "hash": "adc081f4502ca09d635e253e576967713885f6af24d72cf45859f61647f94b42"
+    }
+  },
+  "bin": [
+    "ssh.exe",
+    "scp.exe",
+    "sftp.exe",
+    "ssh-add.exe",
+    "ssh-agent.exe",
+    "ssh-keygen.exe",
+    "ssh-keyscan.exe"
+  ]
+}
