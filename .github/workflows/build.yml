@@ -175,6 +175,12 @@ jobs:
         shell: pwsh
         working-directory: openssh-portable
         run: |
+          $include = (Resolve-Path "contrib/win32/openssh/vcpkg_installed/x64-custom/x64-custom/include").Path
+          if (!(Test-Path "$include/openssl/opensslv.h")) {
+              throw "opensslv.h not found under $include"
+          }
+          $env:CL = "/I`"$include`""
+
           $result = .\.github\tools\Start-OpenSSHBuild.ps1 `
             -Configuration Release `
             -Architecture x64 `
@@ -182,14 +188,10 @@ jobs:
 
           if (-not $result.Success) {
               Select-String -Path $result.LogFile -Pattern '(error [A-Z]+\d+|: error )' |
+                  ForEach-Object { $_.Line -replace '^\S+\s+\d+>', '' } |
+                  Sort-Object -Unique |
                   Select-Object -First 50 |
-                  ForEach-Object { Write-Host $_.Line }
-
-              Write-Host "--- vcpkg paths used by the projects ---"
-              Get-ChildItem contrib/win32/openssh -File |
-                  Where-Object Extension -in '.props', '.targets' |
-                  Select-String -Pattern 'vcpkg' |
-                  ForEach-Object { Write-Host $_.ToString() }
+                  ForEach-Object { Write-Host $_ }
 
               throw $result.Message
           }
