@@ -19,6 +19,8 @@ It's very easy to install and keep updated as it should normally work for the th
 I personally only use Chocolatey so the other ones are completely untested.
 One other advantage of this repo is that it updates itself and does not require any human interaction, it rechecks for updates and optionally rebuilds
 every two hours, and normally, unless the build process changes or patches stop working, it should not require me to change anything.
+One last advantage is this repo allows for completely standalone OpenSSH builds: download a single ZIP, extract it, run OpenSSH from that directory.
+You can keep the directory on the go on USB keys or whatever and use it probably anywhere, without needing administrator rights.
 
 ## Installation
 
@@ -33,6 +35,9 @@ Remove-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
 # If you installed OpenSSH via Chocolatey:
 choco uninstall openssh
 choco uninstall win32-openssh
+
+# If you installed OpenSSH via WinGet:
+winget uninstall --id Microsoft.OpenSSH.Preview
 ```
 
 ### Scoop (easiest)
