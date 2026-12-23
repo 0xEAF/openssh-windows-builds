@@ -50,7 +50,7 @@ scoop bucket add 0xeaf https://github.com/0xEAF/openssh-windows-builds
 scoop install 0xeaf/openssh-0xeaf
 ```
 
-### Chocolatey
+### Chocolatey (recommended if you have it)
 
 Only supported on Chocolatey 2.4.1 or newer.
 
@@ -59,7 +59,9 @@ choco source add -n=0xeaf -s=https://0xeaf.github.io/openssh-windows-builds/choc
 choco install openssh-0xeaf
 ```
 
-### WinGet
+### WinGet (not recommended)
+
+This method is not recommended as it only installs it without update checking, as custom update repos do not exist in WinGet.
 
 ```bash
 winget settings --enable LocalManifestFiles   # this command must be ran as admin
