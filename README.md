@@ -7,7 +7,7 @@ Uses the source code maintained by Microsoft's AI vibecoders at https://github.c
 
 The official Microsoft builds, available through Windows Update (optional features) or Chocolatey (under package `openssh`, and
 previously under the package `win32-openssh`) are not updated, as they are still on OpenSSH 10.4 instead of OpenSSH 10.6.
-They don't seem to care at all of that:
+They don't seem to care at all of that: https://github.com/PowerShell/openssh-portable/issues/900
 
 [MLS-Software](https://www.mls-software.com/opensshd.html) also seems to be maintaining its own OpenSSH for Windows with major differences.
 First, the project is a fork of an old unofficial Sourceforge project. Secondly, the build process seems opaque and he does not seem to
